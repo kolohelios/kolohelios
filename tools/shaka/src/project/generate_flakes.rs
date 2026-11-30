@@ -555,7 +555,12 @@ fn render_packages(cli: &CliMeta) -> String {
     if bin == "shaka" {
         // A FlakeHub tarball roots the flake at the store path named `source`.
         // Use the same name as the checkout's project directory in both cases.
-        out.push_str("            src = builtins.path { path = ./.; name = \"shaka\"; };\n");
+        out.push_str(concat!(
+            "            src = builtins.path {\n",
+            "              path = ./.;\n",
+            "              name = \"shaka\";\n",
+            "            };\n",
+        ));
     } else {
         out.push_str("            src = ./.;\n");
     }
@@ -1319,7 +1324,7 @@ mod tests {
                 ..minimal_cli()
             },
         );
-        assert!(shaka.contains(r#"src = builtins.path { path = ./.; name = "shaka"; };"#));
+        assert!(shaka.contains("src = builtins.path {\n              path = ./.;\n              name = \"shaka\";\n            };"));
         assert!(render_flake("demo", &minimal_cli()).contains("src = ./.;"));
     }
 
