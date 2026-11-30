@@ -3,10 +3,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use hcl_edit::structure::Body;
 use serde::Deserialize;
 use snafu::{OptionExt, ResultExt, Snafu};
+use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime, UtcOffset};
 
 use crate::{gh, jj, repo};
 
@@ -64,9 +64,9 @@ fn invalid(message: impl Into<String>) -> Error {
     .build()
 }
 
-fn timestamp(value: &str) -> Result<DateTime<Utc>, Error> {
-    DateTime::parse_from_rfc3339(value)
-        .map(|date| date.with_timezone(&Utc))
+fn timestamp(value: &str) -> Result<OffsetDateTime, Error> {
+    OffsetDateTime::parse(value, &Rfc3339)
+        .map(|date| date.to_offset(UtcOffset::UTC))
         .map_err(|_| invalid("expected an RFC3339 timestamp"))
 }
 
@@ -104,7 +104,7 @@ fn read_registry(dir: &Path) -> Result<Vec<(PathBuf, Token)>, Error> {
         .collect()
 }
 
-fn next_expiry(token: &Token, now: DateTime<Utc>) -> Result<Option<String>, Error> {
+fn next_expiry(token: &Token, now: OffsetDateTime) -> Result<Option<String>, Error> {
     let Some(policy) = &token.renewal else {
         return Ok(None);
     };
@@ -122,14 +122,18 @@ fn next_expiry(token: &Token, now: DateTime<Utc>) -> Result<Option<String>, Erro
     if timestamp(old)? > now + Duration::days(policy.renew_before_days) {
         return Ok(None);
     }
-    Ok(Some(
-        (now + Duration::days(policy.valid_days)).to_rfc3339_opts(SecondsFormat::Secs, true),
-    ))
+    let expiry = (now + Duration::days(policy.valid_days))
+        .to_offset(UtcOffset::UTC)
+        .replace_nanosecond(0)
+        .expect("zero nanoseconds is valid")
+        .format(&Rfc3339)
+        .map_err(|_| invalid("could not format expiry as RFC3339"))?;
+    Ok(Some(expiry))
 }
 
 /// Read and validate every input before changing any file. A mismatched TF
 /// declaration fails closed rather than creating a PR that renews only CUE.
-fn prepare(options: &RenewOptions, now: DateTime<Utc>) -> Result<Vec<(PathBuf, String)>, Error> {
+fn prepare(options: &RenewOptions, now: OffsetDateTime) -> Result<Vec<(PathBuf, String)>, Error> {
     let tokens = read_registry(&options.registry_dir)?;
     let mut tf: Body = std::fs::read_to_string(&options.terraform_file)
         .context(IoSnafu)?
@@ -209,7 +213,7 @@ pub fn renew(options: RenewOptions) -> Result<(), Error> {
         .as_deref()
         .map(timestamp)
         .transpose()?
-        .unwrap_or_else(Utc::now);
+        .unwrap_or_else(OffsetDateTime::now_utc);
     let edits = prepare(&options, now)?;
     if edits.is_empty() {
         println!("No Cloudflare tokens are due for renewal");
@@ -256,7 +260,7 @@ struct VerificationResult {
     expires_on: Option<String>,
 }
 
-fn check_verification(bytes: &[u8], expected: &str, now: DateTime<Utc>) -> Result<(), Error> {
+fn check_verification(bytes: &[u8], expected: &str, now: OffsetDateTime) -> Result<(), Error> {
     let response: Verification = serde_json::from_slice(bytes).context(JsonSnafu)?;
     let result = response
         .result
@@ -325,7 +329,7 @@ pub fn verify(registry_dir: &Path) -> Result<(), Error> {
             token.expires_on.as_deref().context(InvalidSnafu {
                 message: "renewable token has no expiry",
             })?,
-            Utc::now(),
+            OffsetDateTime::now_utc(),
         )
         .map_err(|_| {
             invalid(format!(
@@ -368,6 +372,53 @@ mod tests {
         );
         assert_eq!(
             next_expiry(&token("2026-08-11T00:00:00Z"), now)
+                .unwrap()
+                .unwrap(),
+            "2027-04-27T00:00:00Z"
+        );
+    }
+
+    #[test]
+    fn timestamps_accept_rfc3339_offsets_and_fractions_as_utc() {
+        let utc = timestamp("2028-02-28T23:30:00.123456789Z").unwrap();
+        assert_eq!(utc.offset(), UtcOffset::UTC);
+        assert_eq!(utc.nanosecond(), 123_456_789);
+        for value in [
+            "2028-02-29T01:30:00.123456789+02:00",
+            "2028-02-28T18:00:00.123456789-05:30",
+            "2028-02-28t23:30:00.123456789z",
+        ] {
+            assert_eq!(timestamp(value).unwrap(), utc, "{value}");
+        }
+        for value in ["not a timestamp", "2028-02-30T00:00:00Z", "2028-02-28"] {
+            assert!(timestamp(value).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn renewal_preserves_whole_days_and_formats_utc_seconds() {
+        let now = timestamp("2028-02-29T01:30:00.987654321+02:00").unwrap();
+        let mut value = token("2028-02-28T23:30:00Z");
+        value.renewal.as_mut().unwrap().valid_days = 2;
+        value.renewal.as_mut().unwrap().renew_before_days = 1;
+        let expiry = next_expiry(&value, now).unwrap().unwrap();
+        assert_eq!(expiry, "2028-03-01T23:30:00Z");
+        assert_eq!(
+            (timestamp(&expiry).unwrap() - now.replace_nanosecond(0).unwrap()).whole_seconds(),
+            2 * 24 * 60 * 60
+        );
+    }
+
+    #[test]
+    fn renewal_boundary_compares_instants_not_offset_strings() {
+        let now = timestamp("2027-01-27T00:00:00.5Z").unwrap();
+        assert!(
+            next_expiry(&token("2027-02-10T02:00:00.500000001+02:00"), now)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            next_expiry(&token("2027-02-09T19:00:00.5-05:00"), now)
                 .unwrap()
                 .unwrap(),
             "2027-04-27T00:00:00Z"
