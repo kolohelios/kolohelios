@@ -1,0 +1,11 @@
+{
+  "valid": [{}, {"shell": "ci"}, {"shell": "CI_2-linux"}, {"shell": "a"}],
+  "invalid": [
+    {"shell": ""}, {"shell": "2ci"}, {"shell": "-ci"},
+    {"shell": "ci.dev"}, {"shell": "ci#other"}, {"shell": "ci/dev"},
+    {"shell": "ci dev"}, {"shell": "ci\n"}, {"shell": "ci'"},
+    {"shell": "$(id)"}, {"shell": "${{ github.token }}"},
+    {"shell": "cï"}, {"shell": null}, {"shell": false}, {"shell": 1},
+    {"shell": []}, {"shell": {}}, {"shell": "ci", "unsupported": true}
+  ]
+}

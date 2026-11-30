@@ -349,7 +349,11 @@ import "kolohelios.com/infra/cloudflare-dns/domains:domain"
 // Opt-in standalone validation, using this project's devshell to run the
 // repo-wide `shaka preflight` gate. No publishing or monorepo checkout needed.
 // The devshell must provide packaged shaka and all applicable repo-check tools.
-#CiValidate: {}
+#CiValidate: {
+	// Optional devShell attribute; no attribute paths or Nix expressions.
+	// Keep in sync with Rust's ShellName deserializer.
+	shell?: string & =~"^[A-Za-z][A-Za-z0-9_-]*$"
+}
 
 #Project: {
 	name: string & =~"^[a-z][a-z0-9-]*$"

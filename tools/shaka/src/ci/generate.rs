@@ -62,8 +62,9 @@ pub fn run(check: bool) {
             .unwrap_or(&project_dir)
             .to_path_buf();
         if let Some(ci) = meta.ci {
-            if ci.validate.is_some() {
-                let workflow = super::validate_workflow::build(&meta.name, &stripped_dir);
+            if let Some(validate) = ci.validate {
+                let workflow =
+                    super::validate_workflow::build(&meta.name, &stripped_dir, &validate);
                 items.push((
                     PathBuf::from(".github/workflows").join(format!("{}-validate.yml", meta.name)),
                     workflow::emit(&workflow),

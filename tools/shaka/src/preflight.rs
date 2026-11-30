@@ -567,11 +567,24 @@ fn just_validate(project_dir: &Path) -> CheckResult {
     // cargo-llvm-cov for tools/shaka). Without this, the recipe inherits
     // whatever shell preflight ran in, which won't have project-specific
     // tools.
-    run_command(
-        Command::new("nix")
-            .args(["develop", ".", "--command", "just", "validate"])
-            .current_dir(project_dir),
-    )
+    let config = match crate::ci::validate_workflow::CiValidate::read(project_dir) {
+        Ok(config) => config,
+        Err(detail) => return CheckResult::Fail { detail },
+    };
+    run_command(&mut validation_command(project_dir, &config))
+}
+
+fn validation_command(
+    project_dir: &Path,
+    config: &crate::ci::validate_workflow::CiValidate,
+) -> Command {
+    let mut command = Command::new("nix");
+    command
+        .arg("develop")
+        .arg(config.installable("."))
+        .args(["--command", "just", "validate"])
+        .current_dir(project_dir);
+    command
 }
 
 fn changed_paths(since: &str) -> Result<Vec<String>, String> {
@@ -924,6 +937,54 @@ fn run_command(cmd: &mut Command) -> CheckResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validation_commands_use_each_projects_shell_and_cwd() {
+        use crate::ci::validate_workflow::CiValidate;
+
+        let root = tempfile::TempDir::new().unwrap();
+        // No shared selection: read named, default, then named again.
+        for (dir, fixture, installable) in [
+            ("projects/named", "standalone-ci", ".#ci"),
+            ("apps/default", "standalone", "."),
+            ("packages/no-ci", "standalone-no-ci", "."),
+            ("projects/named", "standalone-ci", ".#ci"),
+        ] {
+            let project = root.path().join(dir);
+            std::fs::create_dir_all(&project).unwrap();
+            std::fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/ci-generate")
+                    .join(fixture)
+                    .join("project.cue.fixture"),
+                project.join("project.cue"),
+            )
+            .unwrap();
+            let config = CiValidate::read(&project).unwrap();
+            let command = validation_command(&project, &config);
+            assert_eq!(command.get_program(), "nix");
+            assert_eq!(
+                command.get_args().collect::<Vec<_>>(),
+                ["develop", installable, "--command", "just", "validate"]
+            );
+            assert_eq!(command.get_current_dir(), Some(project.as_path()));
+        }
+    }
+
+    #[test]
+    fn invalid_validation_shell_fails_before_nix() {
+        let root = tempfile::TempDir::new().unwrap();
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/schema/invalid/ci-validate-shell-unsafe.cue"),
+            root.path().join("project.cue"),
+        )
+        .unwrap();
+        match just_validate(root.path()) {
+            CheckResult::Fail { detail } => assert!(detail.contains("shell"), "{detail}"),
+            CheckResult::Pass => panic!("unsafe shell must fail before running nix"),
+        }
+    }
 
     #[test]
     fn report_json_shape_is_stable() {

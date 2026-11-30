@@ -103,6 +103,24 @@ its devshell must supply the packaged FlakeHub `shaka` (ahead of the monorepo-on
 `actionlint` and `taplo`. Preflight enters each project's own devshell for
 `just validate`, so project-specific build tools stay project-local.
 
+To select a smaller validation shell instead of the default devshell:
+
+```cue
+ci: validate: shell: "ci"
+```
+
+Shell names must match `[A-Za-z][A-Za-z0-9_-]*` (ASCII); empty names,
+attribute paths, whitespace, and Nix expressions are rejected. The generated
+workflow uses the quoted installable `'./<slot>/<name>#ci'` for **all three**
+commands (jj setup, commit lint, and preflight). Independently, preflight reads
+each project's own `ci.validate.shell` and invokes
+`nix develop .#ci --command just validate` in that project's directory using
+separate arguments, not a shell command string. Other projects still use their
+own selection or the default shell. Omitting `shell` preserves the existing
+commands and generated YAML. A missing named shell fails validation; there is
+no fallback or skipped check. The selected shell must supply the same required
+validation tools; this option does not change checks, cache trust, or runners.
+
 Every PR, push to main, and manual dispatch runs the workflow without path
 filters. Required checks therefore report even on policy- or workflow-only
 changes. Only read access to repository contents and OIDC access for FlakeHub

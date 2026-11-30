@@ -104,9 +104,11 @@ fn standalone_validation_round_trips_and_passes_actionlint() {
     let steps = workflow["jobs"]["validate"]["steps"].as_sequence().unwrap();
     assert_eq!(steps[0]["with"]["fetch-depth"], 0);
     let commands: Vec<&str> = steps.iter().filter_map(|s| s["run"].as_str()).collect();
+    assert_eq!(commands.len(), 3);
     assert!(commands
         .iter()
         .all(|c| c.starts_with("nix develop './projects/standalone' --command ")));
+    assert!(commands[1].contains("shaka commit lint -r "));
     assert!(commands
         .iter()
         .any(|c| c.ends_with("jj git init --colocate")));
@@ -120,6 +122,53 @@ fn standalone_validation_round_trips_and_passes_actionlint() {
         lint.status.success(),
         "{}{}",
         String::from_utf8_lossy(&lint.stdout),
+        String::from_utf8_lossy(&lint.stderr)
+    );
+}
+
+#[test]
+fn standalone_named_shell_changes_only_installables() {
+    let repo = standalone_repo();
+    assert!(run(repo.path(), &["ci", "generate-workflows"])
+        .status
+        .success());
+    let path = repo
+        .path()
+        .join(".github/workflows/standalone-validate.yml");
+    let default = std::fs::read_to_string(&path).unwrap();
+    std::fs::copy(
+        fixtures_root().join("standalone-ci/project.cue.fixture"),
+        repo.path().join("projects/standalone/project.cue"),
+    )
+    .unwrap();
+    for args in [
+        vec!["project", "schema-check"],
+        vec!["ci", "generate-workflows"],
+        vec!["ci", "generate-workflows", "--check"],
+        vec!["ci", "audit-workflows"],
+    ] {
+        let out = run(repo.path(), &args);
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let named = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        default
+            .matches("nix develop './projects/standalone' --command")
+            .count(),
+        3
+    );
+    assert_eq!(
+        named,
+        default.replace("'./projects/standalone'", "'./projects/standalone#ci'")
+    );
+    let lint = Command::new("actionlint").arg(path).output().unwrap();
+    assert!(
+        lint.status.success(),
+        "{}",
         String::from_utf8_lossy(&lint.stderr)
     );
 }
