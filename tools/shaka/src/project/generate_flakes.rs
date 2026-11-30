@@ -552,7 +552,13 @@ fn render_packages(cli: &CliMeta) -> String {
     out.push_str("          default = (rustPlatform pkgs).buildRustPackage {\n");
     out.push_str(&format!("            pname = \"{bin}\";\n"));
     out.push_str("            version = \"0.1.0\";\n");
-    out.push_str("            src = ./.;\n");
+    if bin == "shaka" {
+        // A FlakeHub tarball roots the flake at the store path named `source`.
+        // Use the same name as the checkout's project directory in both cases.
+        out.push_str("            src = builtins.path { path = ./.; name = \"shaka\"; };\n");
+    } else {
+        out.push_str("            src = ./.;\n");
+    }
     out.push_str("            cargoLock.lockFile = ./Cargo.lock;\n");
 
     if bin == "shaka" {
@@ -1302,6 +1308,19 @@ mod tests {
         assert!(out.contains("cp -r schema/. $out/share/shaka/cue/tools/shaka/schema/"));
         // and the wrap sets the resolver env var.
         assert!(out.contains("--set SHAKA_CUE_MODULE_DIR $out/share/shaka/cue"));
+    }
+
+    #[test]
+    fn shaka_package_names_its_source_for_both_publication_layouts() {
+        let shaka = render_flake(
+            "shaka",
+            &CliMeta {
+                binary_name: "shaka".into(),
+                ..minimal_cli()
+            },
+        );
+        assert!(shaka.contains(r#"src = builtins.path { path = ./.; name = "shaka"; };"#));
+        assert!(render_flake("demo", &minimal_cli()).contains("src = ./.;"));
     }
 
     #[test]
