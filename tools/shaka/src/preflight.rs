@@ -938,11 +938,27 @@ fn run_command(cmd: &mut Command) -> CheckResult {
 mod tests {
     use super::*;
 
+    /// Stage the real bundled module closure so config tests do not depend on
+    /// an enclosing checkout, packaged-binary environment, or temp path spelling.
+    fn validation_test_repo() -> tempfile::TempDir {
+        let root = tempfile::TempDir::new().unwrap();
+        let bundle = Path::new(env!("CARGO_MANIFEST_DIR")).join("cue-bundle");
+        for relative in [
+            "cue.mod/module.cue",
+            "infra/cloudflare-dns/domains/registry.cue",
+        ] {
+            let destination = root.path().join(relative);
+            std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+            std::fs::copy(bundle.join(relative), destination).unwrap();
+        }
+        root
+    }
+
     #[test]
     fn validation_commands_use_each_projects_shell_and_cwd() {
         use crate::ci::validate_workflow::CiValidate;
 
-        let root = tempfile::TempDir::new().unwrap();
+        let root = validation_test_repo();
         // No shared selection: read named, default, then named again.
         for (dir, fixture, installable) in [
             ("projects/named", "standalone-ci", ".#ci"),
@@ -973,7 +989,7 @@ mod tests {
 
     #[test]
     fn invalid_validation_shell_fails_before_nix() {
-        let root = tempfile::TempDir::new().unwrap();
+        let root = validation_test_repo();
         std::fs::copy(
             Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/schema/invalid/ci-validate-shell-unsafe.cue"),
@@ -981,7 +997,13 @@ mod tests {
         )
         .unwrap();
         match just_validate(root.path()) {
-            CheckResult::Fail { detail } => assert!(detail.contains("shell"), "{detail}"),
+            CheckResult::Fail { detail } => {
+                assert!(detail.starts_with("cue export failed: "), "{detail}");
+                assert!(
+                    detail.contains("ci.validate.shell: invalid value \"$(id)\""),
+                    "expected unsafe-shell configuration error, got: {detail}"
+                );
+            }
             CheckResult::Pass => panic!("unsafe shell must fail before running nix"),
         }
     }

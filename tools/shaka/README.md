@@ -112,7 +112,7 @@ ci: validate: shell: "ci"
 Shell names must match `[A-Za-z][A-Za-z0-9_-]*` (ASCII); empty names,
 attribute paths, whitespace, and Nix expressions are rejected. The generated
 workflow uses the quoted installable `'./<slot>/<name>#ci'` for **all three**
-commands (jj setup, commit lint, and preflight). Independently, preflight reads
+commands (`jj` setup, commit lint, and preflight). Independently, preflight reads
 each project's own `ci.validate.shell` and invokes
 `nix develop .#ci --command just validate` in that project's directory using
 separate arguments, not a shell command string. Other projects still use their
