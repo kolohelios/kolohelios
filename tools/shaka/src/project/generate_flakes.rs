@@ -555,6 +555,14 @@ fn render_packages(cli: &CliMeta) -> String {
     out.push_str("            src = ./.;\n");
     out.push_str("            cargoLock.lockFile = ./Cargo.lock;\n");
 
+    if bin == "shaka" {
+        out.push_str(concat!(
+            "            # Keep standard-library diagnostic paths from retaining the toolchain.\n",
+            "            RUSTFLAGS = \"--remap-path-prefix=${rustToolchain pkgs}=/rust-toolchain\";\n",
+            "            disallowedRequisites = [ (rustToolchain pkgs) ];\n",
+        ));
+    }
+
     out.push_str(&render_build_resources(cli));
     if !cli.check_inputs.is_empty() {
         out.push_str(&render_pkg_list("nativeCheckInputs", &cli.check_inputs, 12));
@@ -1294,6 +1302,20 @@ mod tests {
         assert!(out.contains("cp -r schema/. $out/share/shaka/cue/tools/shaka/schema/"));
         // and the wrap sets the resolver env var.
         assert!(out.contains("--set SHAKA_CUE_MODULE_DIR $out/share/shaka/cue"));
+    }
+
+    #[test]
+    fn shaka_package_remaps_toolchain_paths_and_guards_runtime_closure() {
+        let shaka_cli = CliMeta {
+            binary_name: "shaka".into(),
+            ..minimal_cli()
+        };
+        let shaka = render_flake("shaka", &shaka_cli);
+        assert!(shaka.contains("--remap-path-prefix=${rustToolchain pkgs}=/rust-toolchain"));
+        assert!(shaka.contains("disallowedRequisites = [ (rustToolchain pkgs) ];"));
+        let other = render_flake("demo", &minimal_cli());
+        assert!(!other.contains("--remap-path-prefix"));
+        assert!(!other.contains("disallowedRequisites"));
     }
 
     #[test]
