@@ -63,7 +63,10 @@
           default = (rustPlatform pkgs).buildRustPackage {
             pname = "shaka";
             version = "0.1.0";
-            src = builtins.path { path = ./.; name = "shaka"; };
+            src = builtins.path {
+              path = ./.;
+              name = "shaka";
+            };
             cargoLock.lockFile = ./Cargo.lock;
             # Keep standard-library diagnostic paths from retaining the toolchain.
             RUSTFLAGS = "--remap-path-prefix=${rustToolchain pkgs}=/rust-toolchain";
