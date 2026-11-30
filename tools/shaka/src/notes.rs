@@ -181,7 +181,7 @@ impl Connection {
     fn request(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, Error> {
         let cookie = cookie(
             &self.owner,
-            chrono::Utc::now().timestamp() + 300,
+            time::OffsetDateTime::now_utc().unix_timestamp() + 300,
             &self.secret,
         )?;
         // curl config consumes quoted values on stdin. JSON quoting is a
