@@ -65,6 +65,9 @@
             version = "0.1.0";
             src = ./.;
             cargoLock.lockFile = ./Cargo.lock;
+            # Keep standard-library diagnostic paths from retaining the toolchain.
+            RUSTFLAGS = "--remap-path-prefix=${rustToolchain pkgs}=/rust-toolchain";
+            disallowedRequisites = [ (rustToolchain pkgs) ];
             nativeCheckInputs = [
               pkgs.cue
               pkgs.jujutsu
