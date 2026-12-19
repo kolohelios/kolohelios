@@ -94,12 +94,12 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1794876002,
-        "narHash": "sha256-CJh5Tn7d4y/WX28nUTEVSSJxtY+b+MyyZATghgPRy+c=",
-        "rev": "591b01597475ef72918bff0f5af43cb22ee1f734",
-        "revCount": 834,
+        "lastModified": 1797655939,
+        "narHash": "sha256-fQkv4BBCwxQr0t/OdlP7kpG7R5X3ysMtaRQ8LUScSSQ=",
+        "rev": "96f1d19a5469b21bb8b64a4b3862a28db9dbe65f",
+        "revCount": 862,
         "type": "tarball",
-        "url": "https://api.flakehub.com/f/pinned/kolohelios/kolohelios-nix/0.1.834%2Brev-591b01597475ef72918bff0f5af43cb22ee1f734/01a1e6f5-8b31-7620-816d-600ce191064d/source.tar.gz"
+        "url": "https://api.flakehub.com/f/pinned/kolohelios/kolohelios-nix/0.1.862%2Brev-96f1d19a5469b21bb8b64a4b3862a28db9dbe65f/01a28ca8-3888-7d21-8f54-585a973d179c/source.tar.gz"
       },
       "original": {
         "type": "tarball",
@@ -129,12 +129,12 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1794756927,
-        "narHash": "sha256-IfuPcOpwC+bYvBdtUhA9hHhY7xV7k9T5LeOTZFiJB4o=",
-        "rev": "b349185bb79c7cf7ad8ea8c097931730bf473c71",
-        "revCount": 1018852,
+        "lastModified": 1797538450,
+        "narHash": "sha256-L+QR2/Mrnz3s/osFfYnHwhWvRuLm4gRwi0CdcWtnN8Y=",
+        "rev": "d33083e70a19ddc785e800fe616d5458c4651efb",
+        "revCount": 1132474,
         "type": "tarball",
-        "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.2605.1018852%2Brev-b349185bb79c7cf7ad8ea8c097931730bf473c71/01a1e56f-394c-7622-976b-d83994a441fb/source.tar.gz"
+        "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.2611.1132474%2Brev-d33083e70a19ddc785e800fe616d5458c4651efb/01a287a6-f646-7113-aaa9-80b5acbe6567/source.tar.gz"
       },
       "original": {
         "type": "tarball",
